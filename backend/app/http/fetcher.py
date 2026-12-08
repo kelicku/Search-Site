@@ -12,6 +12,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -331,20 +332,54 @@ class PoliteFetcher:
 
     # ------------------------------------------------------------------ JS rendering
     def _launch_browser(self, pw):
-        """Use the configured browser channel first (desktop: Microsoft Edge, preinstalled on
-        Windows), then Chrome, then Playwright's own Chromium if it is installed."""
-        channels = [c for c in (self.settings.browser_channel, "msedge", "chrome") if c] if self.settings.browser_channel else []
+        """Server (Docker): Playwright's own Chromium from the image.
+        Desktop: an installed browser first (Edge is preinstalled on Windows; Chrome/Chromium/Edge
+        on Linux if present), otherwise Playwright's Chromium, downloaded once on first use."""
+        s = self.settings
+        channels = [s.browser_channel] if s.browser_channel else []
+        if s.desktop_mode:
+            channels += ["msedge", "chrome"]
         errors = []
         for channel in dict.fromkeys(channels):
             try:
-                return pw.chromium.launch(headless=True, channel=channel)
+                browser = pw.chromium.launch(headless=True, channel=channel)
+                self.last_browser = channel
+                return browser
             except Exception as exc:
                 errors.append(f"{channel}: {exc.__class__.__name__}")
+        if s.desktop_mode:  # Chromium from the Linux distribution
+            import shutil
+
+            for name in ("chromium", "chromium-browser"):
+                path = shutil.which(name)
+                if path:
+                    try:
+                        browser = pw.chromium.launch(headless=True, executable_path=path)
+                        self.last_browser = path
+                        return browser
+                    except Exception as exc:
+                        errors.append(f"{name}: {exc.__class__.__name__}")
+        self.last_browser = "playwright-chromium"
+        linux_desktop = s.desktop_mode and sys.platform.startswith("linux")
         try:
-            return pw.chromium.launch(headless=True)
-        except Exception:
+            try:
+                return pw.chromium.launch(headless=True)
+            except Exception as exc:
+                missing = "Executable doesn't exist" in str(exc) or "playwright install" in str(exc)
+                if not (s.desktop_mode and missing):
+                    raise
+                if not install_playwright_chromium():
+                    raise RuntimeError("Chromium could not be downloaded (see logs/app.log)") from None
+                self.last_browser = "playwright-chromium (downloaded)"
+                return pw.chromium.launch(headless=True)
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            if linux_desktop:
+                # Usually missing system libraries on a minimal Linux server.
+                raise RuntimeError(LINUX_DEPS_HINT) from None
             if errors:
-                raise RuntimeError("no browser available (" + ", ".join(errors) + ")") from None
+                raise RuntimeError("no browser available (" + ", ".join(errors) + f"; bundled: {str(exc).splitlines()[0][:120]})") from None
             raise
 
     def render(self, url: str, wait_ms: int = 2500) -> FetchResult:
@@ -384,3 +419,43 @@ class PoliteFetcher:
             result.error = f"render_error: {exc.__class__.__name__}" + (f": {first}" if first else "")
             log.warning("render failed for %s: %s", url, result.error)
         return result
+
+
+LINUX_DEPS_HINT = (
+    "Chromium cannot start (system libraries missing?). Install Google Chrome, or run once: "
+    "sudo ./JPStoreDiscovery --install-browser-deps"
+)
+
+
+# ---------------------------------------------------------------------- desktop browser download
+_install_lock = threading.Lock()
+_install_result: bool | None = None
+
+
+def install_playwright_chromium() -> bool:
+    """Desktop mode without an installed browser (typical on Linux): download Playwright's
+    headless Chromium once into PLAYWRIGHT_BROWSERS_PATH (the app's data folder)."""
+    global _install_result
+    with _install_lock:
+        if _install_result is not None:
+            return _install_result
+        import subprocess
+
+        from playwright._impl._driver import compute_driver_executable, get_driver_env
+
+        log.warning("no browser found; downloading Chromium for Playwright (one time, about 300 MB)")
+        print("ブラウザ（Chromium）を初回のみダウンロードしています… / Downloading Chromium (first use only)...", flush=True)
+        try:
+            node, cli = compute_driver_executable()
+            proc = subprocess.run(
+                [node, cli, "install", "chromium-headless-shell"],
+                env=get_driver_env(), capture_output=True, text=True, timeout=900,
+            )
+            _install_result = proc.returncode == 0
+            if not _install_result:
+                log.error("Chromium download failed: %s", (proc.stderr or proc.stdout)[-2000:])
+        except Exception:
+            log.exception("Chromium download failed")
+            _install_result = False
+        return _install_result
+

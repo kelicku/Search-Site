@@ -19,7 +19,22 @@
 - 必要なもの: Windows 10 / 11（64ビット）と Microsoft Edge（Windows に標準搭載）。
 - うまく動かない場合は、`%LOCALAPPDATA%\JPStoreDiscovery\logs\app.log` を担当者に送ってください。
 
-以下は、Docker を使う方法（Mac・Linux、または複数人で使うサーバー向け）です。
+## Linux をお使いの方：JPStoreDiscovery-linux-x86_64
+
+こちらも1ファイルだけで動きます（Ubuntu 22.04 以降、Debian 12 以降など）。端末で次を実行します。
+
+```bash
+chmod +x JPStoreDiscovery-linux-x86_64     # 初回のみ（実行できるようにする）
+./JPStoreDiscovery-linux-x86_64
+```
+
+- ブラウザが自動で開きます。終了するには **Ctrl+C** を押します。
+- データの保存先: `~/.local/share/JPStoreDiscovery`
+- JavaScript を使うページ（futureshop など）には Chrome / Chromium / Edge を使います。どれも入っていない場合は、初回だけ自動でダウンロードします（約300MB）。
+- 「Chromium cannot start」と表示された場合は、一度だけ次を実行してください: `sudo ./JPStoreDiscovery-linux-x86_64 --install-browser-deps`
+- **画面のないサーバー（VPS）** で動かす場合: アドレスと一緒に表示される `ssh -L …` のコマンドをお使いのパソコンで実行し、そのアドレスをブラウザで開きます。
+
+以下は、Docker を使う方法（Mac、または複数人で使うサーバー向け）です。
 
 ## 国内ECサイト探索システムの使い方（Docker 版）
 
@@ -98,7 +113,24 @@ There is nothing to install. **Double-click `JPStoreDiscovery.exe`.**
 - Requires Windows 10/11 64-bit and Microsoft Edge, which comes with Windows.
 - If something goes wrong, send `%LOCALAPPDATA%\JPStoreDiscovery\logs\app.log` to your support contact.
 
-The steps below use Docker (Mac, Linux, or a shared server).
+### Linux: JPStoreDiscovery-linux-x86_64
+
+One file as well; it runs on Ubuntu 22.04+, Debian 12+ and similar.
+
+```bash
+chmod +x JPStoreDiscovery-linux-x86_64     # once
+./JPStoreDiscovery-linux-x86_64
+```
+
+- The browser opens automatically. Press **Ctrl+C** to stop.
+- Data is saved in `~/.local/share/JPStoreDiscovery`.
+- For JavaScript-heavy sources such as futureshop, the app uses Chrome, Chromium or Edge if one is
+  installed. If none is, it downloads Chromium once (about 300 MB).
+- If you see "Chromium cannot start", run once: `sudo ./JPStoreDiscovery-linux-x86_64 --install-browser-deps`
+- **On a server without a screen:** run the `ssh -L …` command the app prints on your own computer,
+  then open the address it shows.
+
+The steps below use Docker (Mac, or a shared server).
 
 ### Setup (once)
 1. Install **Docker Desktop** from https://www.docker.com/products/docker-desktop/, restart the computer,

@@ -61,41 +61,57 @@ cd frontend && npm install
 BACKEND_URL=http://localhost:8000 npm run dev
 ```
 
-## Single-file Windows app (JPStoreDiscovery.exe)
+## Single-file desktop app (Windows and Linux)
 
-The same application ships as one `.exe` for Windows users who should not install Docker. There is
-nothing to install: double-click it, a console window shows the address, and the browser opens.
-Closing the window stops the app.
+The same application ships as one file per system for users who should not install Docker:
+`JPStoreDiscovery.exe` for Windows and `JPStoreDiscovery-linux-x86_64` for Linux. There is nothing to
+install: start the file, a console window shows the address, and the browser opens.
+- **Windows:** closing the window stops the app.
+- **Linux:** press Ctrl+C.
 
-| | Server / Docker | Desktop `.exe` |
+| | Server / Docker | Desktop file |
 |---|---|---|
-| Database | PostgreSQL | SQLite file in `%LOCALAPPDATA%\JPStoreDiscovery\jpdisc.db` |
+| Database | PostgreSQL | SQLite file in the data folder |
 | Background jobs | Celery + Redis | Thread pools in the app process (`app/tasks.py`) |
 | Frontend | Next.js server, proxies `/api` | Static export (`DESKTOP_BUILD=1`) served by FastAPI |
-| JS rendering | Bundled Chromium | Microsoft Edge preinstalled on Windows (Playwright `channel="msedge"`) |
-| Users | Many, shared data | One PC, local data |
+| JS rendering | Bundled Chromium | Installed browser, else Chromium downloaded on first use (see below) |
+| Users | Many, shared data | One computer, local data |
+
+The data folder is `%LOCALAPPDATA%\JPStoreDiscovery` on Windows and `~/.local/share/JPStoreDiscovery`
+on Linux. Override it with `JPDISC_DATA_DIR`.
 
 Everything else is the same code: connectors, robots.txt handling, rate limits, platform detection,
 contact extraction, CSV export and admin screens.
 
-Desktop-specific behaviour:
+**Browser for JavaScript-rendered sources** (`PoliteFetcher._launch_browser`), tried in this order:
+1. Microsoft Edge (preinstalled on Windows), then Google Chrome.
+2. On Linux, the distribution's `chromium` / `chromium-browser`.
+3. Playwright's headless Chromium, downloaded once (about 300 MB) into `<data>/browsers`.
+   - Use `--install-browser` to download it in advance.
+   - On minimal Linux servers, run `sudo <binary> --install-browser-deps` once to install the
+     system libraries Chromium needs.
+
+**Other desktop behaviour:**
 - **Admin token:** generated on first run and handed to the browser in the URL fragment, so the admin
   screens open without typing it.
 - **Interrupted work:** jobs still running when the app was closed are marked as interrupted, and
   pending contact extraction is queued again on the next start.
 - **API keys:** entered on the 設定 page, which both editions have. They are stored in the
   `app_settings` table and override environment values.
+- **Linux without a display (VPS):** the app doesn't try to open a browser. It prints an `ssh -L`
+  command for reaching it from another computer, and only listens on 127.0.0.1.
 
-**Building:** the `.github/workflows/windows-exe.yml` workflow runs on GitHub's Windows machines on
-every push.
-- It builds the static frontend, runs the unit tests, and packages the app with PyInstaller
-  (`backend/build_desktop.py`).
-- It then **runs the finished `.exe` with `--self-test`**: API, all pages, settings, CSV export,
-  and rendering with Edge. A second, warning-only step runs a real MakeShop discovery job.
-- Download the `.exe` from the run's **Artifacts**. Pushing a tag such as `v1.0.0` also attaches it to
-  a GitHub Release.
+**Building:** `.github/workflows/desktop-app.yml` runs on every push.
+- It builds each file on its own system: Windows, and Ubuntu 22.04 so the Linux binary runs on
+  glibc 2.35 and newer.
+- For each system it runs the unit tests, packages the app with PyInstaller
+  (`backend/build_desktop.py`), and **runs the finished file with `--self-test`**: API, all pages,
+  settings, CSV export and browser rendering. A second, warning-only step runs a real MakeShop
+  discovery job. Results appear as annotations on the run page.
+- Download the files from the run's **Artifacts**. Pushing a tag such as `v1.0.0` publishes both
+  files on one GitHub Release once both builds pass.
 
-**Local test build** (any OS; on Linux it produces a Linux binary):
+**Local test build** (builds for the system it runs on):
 
 ```bash
 cd frontend && DESKTOP_BUILD=1 npm run build

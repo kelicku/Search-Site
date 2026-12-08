@@ -6,6 +6,10 @@ Everything (database, settings, logs) lives in %LOCALAPPDATA%\\JPStoreDiscovery.
     JPStoreDiscovery.exe                 normal start
     JPStoreDiscovery.exe --self-test     start, check everything, exit 0/1 (used by the build)
     JPStoreDiscovery.exe --self-test --with-job   ... and run a small real discovery job
+
+Linux only, when no Chrome/Chromium/Edge is installed:
+    ./JPStoreDiscovery --install-browser             download Chromium now (otherwise on first use)
+    sudo ./JPStoreDiscovery --install-browser-deps   install the system libraries Chromium needs
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ def data_dir() -> Path:
     elif os.name == "nt":
         d = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / APP_NAME
     else:
-        d = Path.home() / ".local" / "share" / APP_NAME
+        d = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / APP_NAME
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -91,6 +95,8 @@ def configure_environment(ddir: Path) -> dict[str, str]:
     if fdir:
         env["FRONTEND_DIR"] = str(fdir)
     os.environ.update(env)
+    # Where Playwright's Chromium is downloaded if no browser is installed (mainly Linux).
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ddir / "browsers"))
     # pydantic-settings also reads ".env" from the working directory; keep that inside our folder.
     os.chdir(ddir)
     return env
@@ -172,7 +178,14 @@ def wait_healthy(port: int, thread: threading.Thread, seconds: float = 90) -> bo
     return False
 
 
-def banner(url: str, token: str, ddir: Path) -> None:
+def has_display() -> bool:
+    """False on a Linux server without a desktop (e.g. a VPS over SSH)."""
+    if os.name == "nt" or sys.platform == "darwin":
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def banner(url: str, token: str, ddir: Path, port: int) -> None:
     line = "=" * 64
     print(line)
     print("  国内ECサイト探索システム  /  Japanese EC Website Discovery")
@@ -181,11 +194,20 @@ def banner(url: str, token: str, ddir: Path) -> None:
     print(f"  管理者トークン / Admin token      :  {token}")
     print(f"  データの保存先 / Data folder      :  {ddir}")
     print()
-    print("  ブラウザが自動で開きます。閉じてしまった場合は上のアドレスを開いてください。")
-    print("  The browser opens automatically. If you close it, open the address above.")
+    if has_display():
+        print("  ブラウザが自動で開きます。閉じてしまった場合は上のアドレスを開いてください。")
+        print("  The browser opens automatically. If you close it, open the address above.")
+    else:
+        print("  画面のないサーバーで起動しています。お使いのパソコンで次を実行し、上のアドレスを開いてください:")
+        print("  Running on a server without a screen. On your own computer run, then open the address above:")
+        print(f"     ssh -L {port}:127.0.0.1:{port} <user>@<this-server>")
     print()
-    print("  ★ このウィンドウを閉じると、アプリが終了します。")
-    print("  ★ Closing this window stops the app.")
+    if os.name == "nt":
+        print("  ★ このウィンドウを閉じると、アプリが終了します。")
+        print("  ★ Closing this window stops the app.")
+    else:
+        print("  ★ 終了するには Ctrl+C を押すか、このウィンドウを閉じてください。")
+        print("  ★ Press Ctrl+C or close this terminal to stop the app.")
     print(line, flush=True)
 
 
@@ -249,9 +271,10 @@ def self_test(port: int, token: str, with_job: bool) -> int:
     def browser():
         from app.http.fetcher import PoliteFetcher
 
-        res = PoliteFetcher().render("https://example.com/", wait_ms=200)
+        fetcher = PoliteFetcher()
+        res = fetcher.render("https://example.com/", wait_ms=200)
         assert res.text and "Example Domain" in res.text, res.error
-        return f"rendered with channel '{os.environ.get('BROWSER_CHANNEL') or 'chromium'}'"
+        return f"rendered with {getattr(fetcher, 'last_browser', '?')}"
 
     def search_csv():
         st, data = call("/api/websites?q=100%25_test&page=1&page_size=5")
@@ -287,6 +310,23 @@ def self_test(port: int, token: str, with_job: bool) -> int:
     return 0 if ok else 1
 
 
+# ---------------------------------------------------------------------------- browser setup (CLI)
+def browser_setup(deps: bool) -> int:
+    import subprocess
+
+    from playwright._impl._driver import compute_driver_executable, get_driver_env
+
+    node, cli = compute_driver_executable()
+    env = get_driver_env()
+    if deps:
+        # Run as root; uses apt on Debian/Ubuntu.
+        cmd = [node, cli, "install-deps", "chromium-headless-shell"]
+    else:
+        env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(data_dir() / "browsers"))
+        cmd = [node, cli, "install", "chromium-headless-shell"]
+    return subprocess.call(cmd, env=env)
+
+
 # ---------------------------------------------------------------------------- main
 def main() -> None:
     parser = argparse.ArgumentParser(prog=APP_NAME)
@@ -294,12 +334,17 @@ def main() -> None:
     parser.add_argument("--with-job", action="store_true")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--install-browser", action="store_true", help="download Chromium for JS-rendered sources")
+    parser.add_argument("--install-browser-deps", action="store_true", help="install Chromium's system libraries (Linux, run with sudo)")
     args = parser.parse_args()
     # Japanese output must never crash the app, e.g. when the output is redirected on an
     # English-locale Windows (cp1252).
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+
+    if args.install_browser or args.install_browser_deps:
+        sys.exit(browser_setup(args.install_browser_deps))
 
     ddir = data_dir()
     log_file = None
@@ -308,8 +353,9 @@ def main() -> None:
         if not args.self_test:
             port = running_instance(ddir)
             if port:  # already running: just open the browser
-                print("すでに起動しています。ブラウザを開きます。 / Already running; opening the browser.")
-                webbrowser.open(f"http://localhost:{port}/")
+                print("すでに起動しています。 / Already running:", f"http://localhost:{port}/")
+                if has_display():
+                    webbrowser.open(f"http://localhost:{port}/")
                 time.sleep(2)
                 return
         env = configure_environment(ddir)
@@ -330,8 +376,8 @@ def main() -> None:
 
     (ddir / "instance.json").write_text(json.dumps({"port": port, "pid": os.getpid()}))
     url = f"http://localhost:{port}/"
-    banner(url, env["ADMIN_TOKEN"], ddir)
-    if not args.no_browser:
+    banner(url, env["ADMIN_TOKEN"], ddir, port)
+    if not args.no_browser and has_display():
         # The token travels in the URL fragment (never sent to the server or logged) and is
         # stored by the page, so the administrator screens work without typing it.
         webbrowser.open(f"{url}#admin_token={env['ADMIN_TOKEN']}")

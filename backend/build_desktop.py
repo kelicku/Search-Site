@@ -1,9 +1,10 @@
-"""Build the single-file desktop app with PyInstaller.
+"""Build the single-file desktop app with PyInstaller, for the system this runs on.
 
-Run on Windows to get JPStoreDiscovery.exe (the GitHub Actions workflow does this):
-    cd frontend && set DESKTOP_BUILD=1 && npm ci && npm run build
+    cd frontend && DESKTOP_BUILD=1 npm ci && DESKTOP_BUILD=1 npm run build
     cd backend  && pip install -r requirements-desktop.txt && python build_desktop.py
-Output: backend/dist/JPStoreDiscovery.exe (on Linux: backend/dist/JPStoreDiscovery, for testing).
+
+Output: backend/dist/JPStoreDiscovery.exe on Windows, backend/dist/JPStoreDiscovery on Linux.
+The GitHub Actions workflow (.github/workflows/desktop-app.yml) builds and tests both.
 """
 
 import os
