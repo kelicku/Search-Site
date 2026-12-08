@@ -115,11 +115,12 @@ async def import_csv(source_id: int = Form(...), file: UploadFile = File(...), d
 @router.get("", response_model=list[JobOut])
 def list_jobs(
     source_id: int | None = None,
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=10000),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     lang: str = Depends(request_lang),
 ):
-    q = select(DiscoveryJob).order_by(DiscoveryJob.id.desc()).limit(limit)
+    q = select(DiscoveryJob).order_by(DiscoveryJob.id.desc()).offset(offset).limit(limit)
     if source_id:
         q = q.where(DiscoveryJob.source_id == source_id)
     return [job_out(db, j, with_events=False, lang=lang) for j in db.scalars(q)]

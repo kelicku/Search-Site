@@ -7,6 +7,8 @@ import type { Job, Meta, Source } from "@/lib/types";
 import { useToast } from "./Toast";
 import { useI18n } from "@/lib/i18n";
 import { Badge } from "./Badge";
+import { CopyButtons } from "./CopyButtons";
+import Link from "next/link";
 
 const CATEGORY_ORDER = ["ec_platform", "marketplace", "directory"] as const;
 const ACTIVE = new Set(["queued", "running", "cancelling"]);
@@ -202,16 +204,17 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
               </div>
             )}
             {!importOnly && !file && (
-              <div className="w-36">
+              <div className="w-52">
                 <label className="label" htmlFor="max">
-                  {t("取得上限（任意）")}
+                  {t("新規サイト数（任意）")}
                 </label>
                 <input
                   id="max"
                   type="number"
                   min={1}
                   max={20000}
-                  placeholder={t("例: 200")}
+                  placeholder={t("例: 10")}
+                  title={t("これまでに見つかったサイトは除外され、数に含まれません。")}
                   className="input"
                   value={maxCandidates}
                   onChange={(e) => setMaxCandidates(e.target.value)}
@@ -273,6 +276,20 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${contactPct}%` }} />
+                  </div>
+                </div>
+              )}
+              {!running && job.total_new > 0 && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="mb-2 text-xs text-slate-600">
+                    {t("この検索で見つかった {n} 件のサイト", { n: job.total_new })}
+                    {job.contacts_done < job.contacts_total && <> — {t("連絡先の取得が終わるとメールアドレスが増えます。")}</>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CopyButtons filters={{ job_id: String(job.id) }} small />
+                    <Link className="link text-xs" href={`/?job_id=${job.id}`}>
+                      {t("これらのサイトだけを表示")}
+                    </Link>
                   </div>
                 </div>
               )}

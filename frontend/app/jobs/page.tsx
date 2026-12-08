@@ -1,22 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { JOB_STATUS, fmtDate } from "@/lib/labels";
-import type { Job } from "@/lib/types";
+import type { Facets, Job } from "@/lib/types";
 import { Badge } from "@/components/Badge";
+import { CopyButtons } from "@/components/CopyButtons";
 import { useI18n } from "@/lib/i18n";
+
+const PAGE = 50;
 
 export default function JobsPage() {
   const { t, dn } = useI18n();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Job | null>(null);
+  const [shown, setShown] = useState(PAGE);
+  const [facets, setFacets] = useState<Facets | null>(null);
+  const shownRef = useRef(PAGE);
+  shownRef.current = shown;
 
   async function load() {
     try {
-      setJobs(await api.jobs(200));
+      // one extra row tells whether older searches exist
+      const [list, f] = await Promise.all([api.jobs(shownRef.current + 1), api.facets()]);
+      setJobs(list);
+      setFacets(f);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("検索履歴を読み込めませんでした。"));
@@ -25,9 +35,15 @@ export default function JobsPage() {
 
   useEffect(() => {
     load();
+  }, [shown]);
+
+  useEffect(() => {
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   }, []);
+
+  const visible = (jobs || []).slice(0, shown);
+  const hasMore = (jobs || []).length > shown;
 
   async function toggle(j: Job) {
     if (open?.id === j.id) return setOpen(null);
@@ -46,6 +62,27 @@ export default function JobsPage() {
         <h1 className="text-lg font-bold">{t("検索履歴")}</h1>
         <p className="text-sm text-slate-500">{t("実行した検索ジョブと、その結果・エラーを確認できます。行をクリックすると詳細ログを表示します。")}</p>
       </div>
+      {facets && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <h2 className="text-sm font-bold text-slate-700">{t("これまでに見つかったすべてのサイト")}</h2>
+            <p className="text-sm text-slate-600">
+              {t("登録サイト {a} 件 ・ メールあり {b} 件 ・ 連絡先ページあり {c} 件", {
+                a: facets.totals.websites.toLocaleString(),
+                b: facets.totals.with_email.toLocaleString(),
+                c: facets.totals.with_contact_page.toLocaleString(),
+              })}
+            </p>
+            <p className="text-xs text-slate-500">{t("ここにあるサイトは次の検索では除外されます。")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButtons filters={{}} />
+            <Link className="btn-primary" href="/">
+              {t("一覧を表示")}
+            </Link>
+          </div>
+        </div>
+      )}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {failedSources.length > 0 && (
         <div className="card border-amber-200 p-4">
@@ -79,7 +116,7 @@ export default function JobsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {jobs?.map((j) => (
+            {visible.map((j) => (
               <Fragment key={j.id}>
                 <tr className="cursor-pointer hover:bg-slate-50" onClick={() => toggle(j)}>
                   <td className="px-3 py-2.5 tabular-nums">#{j.id}</td>
@@ -97,12 +134,15 @@ export default function JobsPage() {
                   <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
                     {j.contacts_done}/{j.contacts_total}
                   </td>
-                  <td className="max-w-[380px] px-3 py-2.5 text-slate-600">{j.message}</td>
+                  <td className="min-w-[220px] max-w-[380px] px-3 py-2.5 text-slate-600">{j.message}</td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     {j.total_new > 0 && (
-                      <Link className="link text-xs" href={`/?job_id=${j.id}`} onClick={(e) => e.stopPropagation()}>
-                        {t("結果を見る")}
-                      </Link>
+                      <div className="flex flex-col items-stretch gap-1 text-center">
+                        <Link className="link text-xs" href={`/?job_id=${j.id}`} onClick={(e) => e.stopPropagation()}>
+                          {t("結果を見る")}
+                        </Link>
+                        <CopyButtons filters={{ job_id: String(j.id) }} small />
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -132,6 +172,13 @@ export default function JobsPage() {
           </tbody>
         </table>
       </div>
+      {hasMore && (
+        <div className="text-center">
+          <button className="btn-secondary" onClick={() => setShown((n) => n + PAGE)}>
+            {t("さらに古い検索を表示")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

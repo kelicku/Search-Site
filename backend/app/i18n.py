@@ -231,6 +231,8 @@ PATTERNS: list[tuple[re.Pattern, str]] = [(re.compile(p), r) for p, r in (
     (r"（候補 (\d+) 件 / 新規 (\d+) 件 / 重複 (\d+) 件）", r" (candidates \1 / new \2 / duplicates \3)"),
     (r"新規ウェブサイトを (\d+) 件追加しました。", r"Added \1 new websites."),
     (r"新しいウェブサイトはありませんでした（既存 (\d+) 件）。", r"No new websites (\1 already known)."),
+    (r"指定の (\d+) 件に届きませんでした（現在このソースから取得できる新しいサイトはこれ以上ありません）。",
+     r"Fewer than the \1 requested: this source has no more new sites right now."),
     (r"コネクタ「(.+?)」(?:は|が)登録されていません。", r'Connector "\1" is not registered.'),
     (r"このソースは既に検索中です（ジョブ #(\d+)）。", r"This source is already being searched (job #\1)."),
     (r"このソースは現在利用できません: ", "This source is not available right now: "),

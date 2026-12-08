@@ -87,11 +87,13 @@ export const api = {
     return request<Job>("/api/jobs/import", { method: "POST", body: fd });
   },
   job: (id: number) => request<Job>(`/api/jobs/${id}`),
-  jobs: (limit = 100) => request<Job[]>(`/api/jobs?limit=${limit}`),
+  jobs: (limit = 100, offset = 0) => request<Job[]>(`/api/jobs?limit=${limit}&offset=${offset}`),
   cancelJob: (id: number) => request<Job>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   websites: (f: WebsiteFilters, page: number, pageSize: number) =>
     request<WebsitePage>(`/api/websites?${filtersToQuery(f, { page, page_size: pageSize })}`),
   facets: () => request<Facets>("/api/websites/facets"),
+  copyList: (field: "url" | "email", f: WebsiteFilters) =>
+    request<{ count: number; items: string[] }>(`/api/websites/copy-list?${filtersToQuery(f, { field })}`),
   recheck: (id: number) => request(`/api/websites/${id}/recheck`, { method: "POST" }),
   exportUrl: (f: WebsiteFilters) => `/api/websites/export.csv?${filtersToQuery(f, { lang: storedLang() })}`,
   // admin

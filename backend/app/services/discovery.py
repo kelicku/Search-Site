@@ -29,6 +29,8 @@ from app.urls import host_of, is_excluded_host, normalize_url, normalized_domain
 log = logging.getLogger(__name__)
 
 BATCH = 16
+NEW_TARGET_SCAN_FACTOR = 30  # candidates examined per requested new site, at most
+MAX_SCAN = 20000
 MAX_EVENTS = 300
 
 
@@ -164,7 +166,11 @@ def run_discovery_job(job_id: int, enqueue_contacts: Callable[[int], None] | Non
 
         require_ec = bool(config.get("require_ec_platform"))
         keep_non_ec = bool(config.get("keep_non_ec"))
-        limit = job.max_candidates or int(config.get("max_candidates", 1000))
+        # job.max_candidates is "how many NEW sites to add". Sites saved by earlier searches are
+        # skipped and not counted, so asking for 20 after 10 gives 20 different sites.
+        target = job.max_candidates
+        cap = int(config.get("max_candidates", 1000))
+        limit = min(max(cap, target * NEW_TARGET_SCAN_FACTOR), MAX_SCAN) if target else cap
         tracker.message("ウェブサイトを取得しています。")
 
         seen_keys: set[str] = set()
@@ -181,7 +187,7 @@ def run_discovery_job(job_id: int, enqueue_contacts: Callable[[int], None] | Non
 
         with ThreadPoolExecutor(max_workers=settings.verify_workers) as pool:
             for cand in connector.discover():
-                if tracker.should_stop() or job.total_discovered >= limit:
+                if tracker.should_stop() or job.total_discovered >= limit or (target and job.total_new >= target):
                     break
                 job.total_discovered += 1
                 url = normalize_url(cand.url)
@@ -197,10 +203,11 @@ def run_discovery_job(job_id: int, enqueue_contacts: Callable[[int], None] | Non
                     job.total_duplicates += 1
                     continue
                 pending.append((cand, url))
-                if len(pending) >= BATCH:
+                # never verify more at once than are still needed, so the target is not overshot
+                if len(pending) >= (min(BATCH, target - job.total_new) if target else BATCH):
                     process_batch(pending, pool)
                     pending = []
-            if pending and not tracker.should_stop():
+            if pending and not tracker.should_stop() and not (target and job.total_new >= target):
                 process_batch(pending, pool)
 
         source.state = state
@@ -229,6 +236,8 @@ def run_discovery_job(job_id: int, enqueue_contacts: Callable[[int], None] | Non
                 msg = f"検索が完了しました。新しいウェブサイトはありませんでした（既存 {job.total_duplicates} 件）。"
         else:
             msg = f"検索が完了しました。新規ウェブサイトを {job.total_new} 件追加しました。"
+        if target and job.total_new < target:
+            msg += f" 指定の {target} 件に届きませんでした（現在このソースから取得できる新しいサイトはこれ以上ありません）。"
         if failed:
             msg += " 一部の取得方法でエラーが発生しました。"
         _finish(db, job, JobStatus.COMPLETED, msg)

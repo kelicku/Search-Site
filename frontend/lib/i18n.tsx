@@ -207,6 +207,28 @@ const EN: Record<string, string> = {
   // api client
   "サーバーに接続できません。バックエンドが起動しているか確認してください。": "Cannot connect to the server. Check that the app is running.",
   "エラーが発生しました（HTTP {status}）": "An error occurred (HTTP {status})",
+  // new sites / copy / history
+  "新規サイト数（任意）": "Number of new sites (optional)",
+  "例: 10": "e.g. 10",
+  "これまでに見つかったサイトは除外され、数に含まれません。": "Sites found by earlier searches are skipped and not counted.",
+  "この検索で見つかった {n} 件のサイト": "{n} sites found by this search",
+  "連絡先の取得が終わるとメールアドレスが増えます。": "more email addresses appear as contact checking finishes.",
+  "これらのサイトだけを表示": "Show only these sites",
+  "URLをすべてコピー": "Copy all URLs",
+  "メールアドレスをすべてコピー": "Copy all emails",
+  "コピー中…": "Copying…",
+  "URLをコピー": "Copy URLs",
+  "メールをコピー": "Copy emails",
+  "コピーするURLがありません。": "There are no URLs to copy.",
+  "まだメールアドレスは見つかっていません。": "No email addresses have been found yet.",
+  "URLを {n} 件コピーしました。": "Copied {n} URLs.",
+  "メールアドレスを {n} 件コピーしました。": "Copied {n} email addresses.",
+  "コピーできませんでした。ブラウザがクリップボードへのアクセスを許可していません。": "Could not copy: the browser does not allow clipboard access.",
+  "コピーできませんでした。": "Could not copy.",
+  "これまでに見つかったすべてのサイト": "All sites found so far",
+  "ここにあるサイトは次の検索では除外されます。": "These sites are skipped by future searches, so you never get them twice.",
+  "一覧を表示": "View list",
+  "さらに古い検索を表示": "Show older searches",
 };
 
 function format(s: string, vars?: Record<string, string | number>) {

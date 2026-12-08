@@ -7,6 +7,7 @@ import type { Facets, Source, WebsitePage } from "@/lib/types";
 import { Badge } from "./Badge";
 import { useToast } from "./Toast";
 import { useI18n } from "@/lib/i18n";
+import { CopyButtons } from "./CopyButtons";
 
 interface Props {
   sources: Source[];
@@ -107,7 +108,8 @@ export function ResultsSection({ sources, refreshKey, initialFilters }: Props) {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyButtons filters={filters} />
           <button className="btn-secondary" onClick={load} disabled={loading}>
             {loading ? t("更新中…") : t("更新")}
           </button>

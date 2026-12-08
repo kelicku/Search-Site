@@ -135,6 +135,28 @@ def facets(db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     }
 
 
+@router.get("/copy-list")
+def copy_list(
+    field: str = Query(..., pattern="^(url|email)$"),
+    f: Filters = Depends(),
+    db: Session = Depends(get_db),
+):
+    """Every website URL (or every published email address found) matching the filters, for copying."""
+    W = DiscoveredWebsite
+    if field == "url":
+        items = list(db.scalars(f.order(f.apply(select(W.website_url)))))
+    else:
+        stmt = f.order(f.apply(select(W.email_address).where(W.email_address.is_not(None))))
+        seen: set[str] = set()
+        items = []
+        for e in db.scalars(stmt):
+            k = e.strip().lower()
+            if k and k not in seen:
+                seen.add(k)
+                items.append(e.strip())
+    return {"field": field, "count": len(items), "items": items}
+
+
 def _csv_safe(v) -> str:
     """Prevent CSV/Excel formula injection."""
     s = "" if v is None else str(v)

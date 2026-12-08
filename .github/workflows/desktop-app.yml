@@ -181,6 +181,10 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          # tags with a dash (v1.1.0-beta.1) are test builds: published as a pre-release,
+          # so the current official version stays marked "Latest"
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
             release/JPStoreDiscovery.exe
             release/JPStoreDiscovery-linux-x86_64
