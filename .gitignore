@@ -11,3 +11,4 @@ error-log.txt
 backend/dist/
 backend/build/
 frontend/out/
+runs/

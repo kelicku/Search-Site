@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import require_admin
 from app.db import SessionLocal, get_db
+from app.i18n import name, request_lang, tr
 from app.models import ContactStatus, DiscoveredWebsite, DiscoverySource
 from app.schemas import WebsiteOut, WebsitePage
 
@@ -87,9 +88,10 @@ class Filters:
         return stmt.order_by(W.discovery_date.desc(), W.id.desc())
 
 
-def to_out(w: DiscoveredWebsite) -> WebsiteOut:
+def to_out(w: DiscoveredWebsite, lang: str = "ja") -> WebsiteOut:
     out = WebsiteOut.model_validate(w)
     out.discovery_source_name = w.source.source_name if w.source else None
+    out.error_message = tr(out.error_message, lang)
     return out
 
 
@@ -99,15 +101,16 @@ def list_websites(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
+    lang: str = Depends(request_lang),
 ):
     base = f.apply(select(DiscoveredWebsite))
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(f.order(base).options(joinedload(DiscoveredWebsite.source)).offset((page - 1) * page_size).limit(page_size))
-    return WebsitePage(items=[to_out(w) for w in rows], total=total, page=page, page_size=page_size)
+    return WebsitePage(items=[to_out(w, lang) for w in rows], total=total, page=page, page_size=page_size)
 
 
 @router.get("/facets")
-def facets(db: Session = Depends(get_db)):
+def facets(db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     W = DiscoveredWebsite
     platforms = db.execute(select(W.detected_platform, func.count()).group_by(W.detected_platform).order_by(func.count().desc())).all()
     sources = db.execute(
@@ -127,8 +130,8 @@ def facets(db: Session = Depends(get_db)):
         "platforms": [{"name": p, "count": c} for p, c in platforms],
         "sources": [{"id": i, "name": n, "count": c} for i, n, c in sources],
         "totals": {"websites": stats[0], "with_email": stats[1], "with_contact_page": stats[2]},
-        "status_labels": STATUS_LABELS,
-        "contact_labels": CONTACT_LABELS,
+        "status_labels": {k: tr(v, lang) for k, v in STATUS_LABELS.items()},
+        "contact_labels": {k: tr(v, lang) for k, v in CONTACT_LABELS.items()},
     }
 
 
@@ -141,7 +144,7 @@ def _csv_safe(v) -> str:
 
 
 @router.get("/export.csv")
-def export_csv(f: Filters = Depends()):
+def export_csv(f: Filters = Depends(), lang: str = Depends(request_lang)):
     stmt = f.order(f.apply(select(DiscoveredWebsite)))
 
     def gen():
@@ -151,17 +154,20 @@ def export_csv(f: Filters = Depends()):
             buf = io.StringIO()
             writer = csv.writer(buf)
             buf.write("\ufeff")  # BOM so Excel opens Japanese text correctly
-            writer.writerow(["No.", "店舗名", "ウェブサイトURL", "プラットフォーム", "取得元", "お問い合わせページ",
-                             "メールアドレス", "メール掲載ページ", "問い合わせフォーム", "取得日", "ステータス", "連絡先ステータス"])
+            writer.writerow(["No."] + [tr(h, lang) for h in (
+                "店舗名", "ウェブサイトURL", "プラットフォーム", "取得元", "お問い合わせページ", "メールアドレス",
+                "メール掲載ページ", "問い合わせフォーム", "取得日", "ステータス", "連絡先ステータス")])
+            yes, undetected = tr("あり", lang), tr("未判定", lang)
             n = 0
             for w in db.scalars(stmt.execution_options(yield_per=500)):
                 n += 1
                 d = w.discovery_date if w.discovery_date.tzinfo else w.discovery_date.replace(tzinfo=timezone.utc)
-                writer.writerow([n, _csv_safe(w.store_name), _csv_safe(w.website_url), _csv_safe(w.detected_platform or "未判定"),
-                                 _csv_safe(source_names.get(w.discovery_source_id, "")), _csv_safe(w.contact_page_url),
-                                 _csv_safe(w.email_address), _csv_safe(w.email_source_url), "あり" if w.has_contact_form else "",
-                                 d.astimezone(JST).strftime("%Y-%m-%d %H:%M"), STATUS_LABELS.get(w.status, w.status),
-                                 CONTACT_LABELS.get(w.contact_status, w.contact_status)])
+                writer.writerow([n, _csv_safe(w.store_name), _csv_safe(w.website_url),
+                                 _csv_safe(name(w.detected_platform, lang) or undetected),
+                                 _csv_safe(name(source_names.get(w.discovery_source_id, ""), lang)), _csv_safe(w.contact_page_url),
+                                 _csv_safe(w.email_address), _csv_safe(w.email_source_url), yes if w.has_contact_form else "",
+                                 d.astimezone(JST).strftime("%Y-%m-%d %H:%M"), tr(STATUS_LABELS.get(w.status, w.status), lang),
+                                 tr(CONTACT_LABELS.get(w.contact_status, w.contact_status), lang)])
                 if buf.tell() > 65536:
                     yield buf.getvalue()
                     buf.seek(0)
@@ -176,7 +182,7 @@ def export_csv(f: Filters = Depends()):
 
 
 @router.post("/{website_id}/recheck", response_model=WebsiteOut)
-def recheck_contacts(website_id: int, db: Session = Depends(get_db)):
+def recheck_contacts(website_id: int, db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     w = db.get(DiscoveredWebsite, website_id)
     if not w:
         raise HTTPException(404, "ウェブサイトが見つかりません。")
@@ -186,7 +192,7 @@ def recheck_contacts(website_id: int, db: Session = Depends(get_db)):
     db.commit()
     submit_contacts(w.id)
     db.refresh(w)
-    return to_out(w)
+    return to_out(w, lang)
 
 
 @router.delete("/{website_id}", status_code=204, dependencies=[Depends(require_admin)])

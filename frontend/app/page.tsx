@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
+import { translateNow } from "@/lib/i18n";
 import type { Job, Meta, Source } from "@/lib/types";
 import { SearchPanel } from "@/components/SearchPanel";
 import { ResultsSection } from "@/components/ResultsSection";
@@ -21,7 +22,7 @@ function Dashboard() {
         setSources(s);
         setMeta(m);
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "初期データを読み込めませんでした。"));
+      .catch((e) => setError(e instanceof ApiError ? e.message : translateNow("初期データを読み込めませんでした。")));
   }, []);
 
   // Refresh the results table while a job is producing data (at most every 4 s).

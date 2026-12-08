@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { CATEGORY_LABELS, JOB_STATUS, SOURCE_LAST_STATUS, fmtDate } from "@/lib/labels";
 import type { Job, Meta, Source } from "@/lib/types";
 import { useToast } from "./Toast";
+import { useI18n } from "@/lib/i18n";
 import { Badge } from "./Badge";
 
 const CATEGORY_ORDER = ["ec_platform", "marketplace", "directory"] as const;
@@ -18,6 +19,7 @@ interface Props {
 
 export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
   const toast = useToast();
+  const { t, dn } = useI18n();
   const [sourceId, setSourceId] = useState<number | "">("");
   const [maxCandidates, setMaxCandidates] = useState<string>("");
   const [job, setJob] = useState<Job | null>(null);
@@ -74,14 +76,14 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
     const key = `${job.id}:${job.status}`;
     if (announced.current.has(key)) return;
     announced.current.add(key);
-    if (job.status === "running") toast("ウェブサイトを取得しています。", "info");
+    if (job.status === "running") toast(t("ウェブサイトを取得しています。"), "info");
     if (job.status === "completed") {
-      if (job.total_new > 0) toast(`検索が完了しました。新規ウェブサイトを ${job.total_new} 件追加しました。`, "success");
-      else toast("検索が完了しました。該当するウェブサイトが見つかりませんでした。", "warning");
+      if (job.total_new > 0) toast(t("検索が完了しました。新規ウェブサイトを {n} 件追加しました。", { n: job.total_new }), "success");
+      else toast(t("検索が完了しました。該当するウェブサイトが見つかりませんでした。"), "warning");
     }
-    if (job.status === "failed") toast(job.error_message || "検索に失敗しました。", "error");
-    if (job.status === "cancelled") toast("検索を中止しました。", "warning");
-  }, [job, toast]);
+    if (job.status === "failed") toast(job.error_message || t("検索に失敗しました。"), "error");
+    if (job.status === "cancelled") toast(t("検索を中止しました。"), "warning");
+  }, [job, toast, t]);
 
   async function start() {
     if (!source) return;
@@ -90,20 +92,20 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
       let j: Job;
       if (importOnly || file) {
         if (!file) {
-          toast("CSVファイルを選択してください。", "warning");
+          toast(t("CSVファイルを選択してください。"), "warning");
           return;
         }
         j = await api.importCsv(source.id, file);
       } else {
         j = await api.startJob(source.id, maxCandidates ? Number(maxCandidates) : undefined);
       }
-      toast("検索を開始しました。", "info");
+      toast(t("検索を開始しました。"), "info");
       setJob(j);
       onJobUpdate(j);
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "検索を開始できませんでした。", "error");
+      toast(e instanceof ApiError ? e.message : t("検索を開始できませんでした。"), "error");
     } finally {
       setStarting(false);
     }
@@ -114,7 +116,7 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
     try {
       setJob(await api.cancelJob(job.id));
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "中止できませんでした。", "error");
+      toast(e instanceof ApiError ? e.message : t("中止できませんでした。"), "error");
     }
   }
 
@@ -127,7 +129,7 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
         <div className="space-y-4">
           <div>
             <label htmlFor="source" className="label text-sm">
-              検索元プラットフォームを選択
+              {t("検索元プラットフォームを選択")}
             </label>
             <select
               id="source"
@@ -136,13 +138,13 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
               onChange={(e) => setSourceId(e.target.value ? Number(e.target.value) : "")}
               disabled={running}
             >
-              <option value="">— 検索元を選択してください —</option>
+              <option value="">{t("— 検索元を選択してください —")}</option>
               {grouped.map((g) => (
-                <optgroup key={g.cat} label={meta?.categories[g.cat] || CATEGORY_LABELS[g.cat]}>
+                <optgroup key={g.cat} label={meta?.categories[g.cat] || t(CATEGORY_LABELS[g.cat])}>
                   {g.items.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.source_name}
-                      {s.availability.length && !s.methods.every((m) => m === "csv_import") ? "（設定が必要）" : ""}
+                      {dn(s.source_name)}
+                      {s.availability.length && !s.methods.every((m) => m === "csv_import") ? t("（設定が必要）") : ""}
                     </option>
                   ))}
                 </optgroup>
@@ -159,10 +161,10 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
                   <Badge key={m} label={meta?.methods[m] || m} cls="bg-brand-50 text-brand-700 ring-brand-100" />
                 ))}
               </div>
-              {source.description && <p className="text-slate-600">{source.description}</p>}
+              {(source.description_display || source.description) && <p className="text-slate-600">{source.description_display || source.description}</p>}
               {unavailable && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-800">
-                  <div className="font-semibold">このソースは現在利用できません</div>
+                  <div className="font-semibold">{t("このソースは現在利用できません")}</div>
                   <ul className="ml-4 list-disc">
                     {source.availability.map((a) => (
                       <li key={a}>{a}</li>
@@ -171,13 +173,13 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
                 </div>
               )}
               <div className="text-xs text-slate-500">
-                前回実行: {fmtDate(source.last_checked_at)}
-                {source.last_status && `（${SOURCE_LAST_STATUS[source.last_status] || source.last_status}）`}
+                {t("前回実行: {date}", { date: fmtDate(source.last_checked_at) })}
+                {source.last_status && t("（{x}）", { x: t(SOURCE_LAST_STATUS[source.last_status] || source.last_status) })}
                 {source.source_url && (
                   <>
-                    {" ・ "}
+                    {" · "}
                     <a className="link" href={source.source_url} target="_blank" rel="noopener noreferrer">
-                      ソースを開く
+                      {t("ソースを開く")}
                     </a>
                   </>
                 )}
@@ -188,7 +190,7 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
           <div className="flex flex-wrap items-end gap-3">
             {canImport && (
               <div className="min-w-[240px] flex-1">
-                <label className="label">CSVファイル（website_url, store_name 列）{importOnly ? "" : "・任意"}</label>
+                <label className="label">{t("CSVファイル（website_url, store_name 列）")}{importOnly ? "" : t("・任意")}</label>
                 <input
                   ref={fileRef}
                   type="file"
@@ -202,14 +204,14 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
             {!importOnly && !file && (
               <div className="w-36">
                 <label className="label" htmlFor="max">
-                  取得上限（任意）
+                  {t("取得上限（任意）")}
                 </label>
                 <input
                   id="max"
                   type="number"
                   min={1}
                   max={20000}
-                  placeholder="例: 200"
+                  placeholder={t("例: 200")}
                   className="input"
                   value={maxCandidates}
                   onChange={(e) => setMaxCandidates(e.target.value)}
@@ -223,7 +225,7 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
               onClick={start}
               disabled={!source || starting || running || (unavailable && !file) || (importOnly && !file)}
             >
-              {starting ? "開始中…" : "検索開始"}
+              {starting ? t("開始中…") : t("検索開始")}
             </button>
           </div>
         </div>
@@ -231,15 +233,15 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
         {/* --- progress --- */}
         <div className="rounded-lg border border-slate-200 p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-700">検索ステータス</h2>
-            {job && <Badge {...JOB_STATUS[job.status]} />}
+            <h2 className="text-sm font-bold text-slate-700">{t("検索ステータス")}</h2>
+            {job && <Badge {...JOB_STATUS[job.status]} label={t(JOB_STATUS[job.status].label)} />}
           </div>
           {!job ? (
-            <p className="text-sm text-slate-500">検索元を選択して「検索開始」を押してください。進捗がここに表示されます。</p>
+            <p className="text-sm text-slate-500">{t("検索元を選択して「検索開始」を押してください。進捗がここに表示されます。")}</p>
           ) : (
             <div className="space-y-3 text-sm">
               <div className="font-medium text-slate-800">
-                #{job.id} {job.source_name} — {job.message}
+                #{job.id} {dn(job.source_name)} — {job.message}
               </div>
               {running && (
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -256,7 +258,7 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
                   ["接続失敗", job.total_failed],
                 ].map(([k, v]) => (
                   <div key={k as string} className="rounded-md bg-slate-50 px-2 py-1.5 text-center">
-                    <dt className="text-[11px] text-slate-500">{k}</dt>
+                    <dt className="text-[11px] text-slate-500">{t(k as string)}</dt>
                     <dd className="text-base font-bold tabular-nums">{v}</dd>
                   </div>
                 ))}
@@ -264,9 +266,9 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
               {job.contacts_total > 0 && (
                 <div>
                   <div className="mb-1 flex justify-between text-xs text-slate-600">
-                    <span>連絡先情報の抽出</span>
+                    <span>{t("連絡先情報の抽出")}</span>
                     <span className="tabular-nums">
-                      {job.contacts_done} / {job.contacts_total}（{contactPct}%）
+                      {job.contacts_done} / {job.contacts_total}{t("（{x}）", { x: `${contactPct}%` })}
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -277,12 +279,12 @@ export function SearchPanel({ sources, meta, onJobUpdate }: Props) {
               <div className="flex items-center gap-3">
                 {running && (
                   <button className="btn-secondary px-3 py-1 text-xs" onClick={cancel} disabled={job.status === "cancelling"}>
-                    中止
+                    {t("中止")}
                   </button>
                 )}
                 {job.events?.length > 0 && (
                   <button className="text-xs text-brand-600 hover:underline" onClick={() => setShowLog((v) => !v)}>
-                    {showLog ? "ログを隠す" : `ログを表示（${job.events.length}）`}
+                    {showLog ? t("ログを隠す") : t("ログを表示（{n}）", { n: job.events.length })}
                   </button>
                 )}
               </div>

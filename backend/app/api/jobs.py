@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.connectors import get_connector_class
 from app.db import get_db
+from app.i18n import request_lang, tr
 from app.models import ContactStatus, DiscoveredWebsite, DiscoveryJob, DiscoverySource, JobStatus, WebsiteStatus
 from app.schemas import JobCreate, JobOut
 
@@ -16,11 +17,15 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 20000
 
 
-def job_out(db: Session, job: DiscoveryJob, with_events: bool = True) -> JobOut:
+def job_out(db: Session, job: DiscoveryJob, with_events: bool = True, lang: str = "ja") -> JobOut:
     out = JobOut.model_validate(job)
     out.source_name = job.source.source_name if job.source else None
+    out.message = tr(out.message, lang)
+    out.error_message = tr(out.error_message, lang)
     if not with_events:
         out.events = []
+    elif lang != "ja":
+        out.events = [{**e, "msg": tr(e.get("msg"), lang)} for e in out.events]
     base = select(func.count(DiscoveredWebsite.id)).where(
         DiscoveredWebsite.discovery_job_id == job.id,
         DiscoveredWebsite.status.in_([WebsiteStatus.ACTIVE, WebsiteStatus.NOT_EC]),
@@ -58,7 +63,7 @@ def _check_source(db: Session, source_id: int) -> DiscoverySource:
 
 
 @router.post("", response_model=JobOut, status_code=201)
-def start_job(body: JobCreate, db: Session = Depends(get_db)):
+def start_job(body: JobCreate, db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     src = _check_source(db, body.source_id)
     job = DiscoveryJob(source_id=src.id, status=JobStatus.QUEUED, max_candidates=body.max_candidates,
                        message="検索を開始しました。", events=[], payload={})
@@ -66,11 +71,12 @@ def start_job(body: JobCreate, db: Session = Depends(get_db)):
     db.commit()
     _enqueue(db, job)
     db.refresh(job)
-    return job_out(db, job)
+    return job_out(db, job, lang=lang)
 
 
 @router.post("/import", response_model=JobOut, status_code=201)
-async def import_csv(source_id: int = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def import_csv(source_id: int = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db),
+                     lang: str = Depends(request_lang)):
     src = _check_source(db, source_id)
     cls = get_connector_class(src.connector_key)
     if "csv_import" not in cls.supported_methods:
@@ -103,7 +109,7 @@ async def import_csv(source_id: int = Form(...), file: UploadFile = File(...), d
     db.commit()
     _enqueue(db, job)
     db.refresh(job)
-    return job_out(db, job)
+    return job_out(db, job, lang=lang)
 
 
 @router.get("", response_model=list[JobOut])
@@ -111,23 +117,24 @@ def list_jobs(
     source_id: int | None = None,
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
+    lang: str = Depends(request_lang),
 ):
     q = select(DiscoveryJob).order_by(DiscoveryJob.id.desc()).limit(limit)
     if source_id:
         q = q.where(DiscoveryJob.source_id == source_id)
-    return [job_out(db, j, with_events=False) for j in db.scalars(q)]
+    return [job_out(db, j, with_events=False, lang=lang) for j in db.scalars(q)]
 
 
 @router.get("/{job_id}", response_model=JobOut)
-def get_job(job_id: int, db: Session = Depends(get_db)):
+def get_job(job_id: int, db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     job = db.get(DiscoveryJob, job_id)
     if not job:
         raise HTTPException(404, "ジョブが見つかりません。")
-    return job_out(db, job)
+    return job_out(db, job, lang=lang)
 
 
 @router.post("/{job_id}/cancel", response_model=JobOut)
-def cancel_job(job_id: int, db: Session = Depends(get_db)):
+def cancel_job(job_id: int, db: Session = Depends(get_db), lang: str = Depends(request_lang)):
     job = db.get(DiscoveryJob, job_id)
     if not job:
         raise HTTPException(404, "ジョブが見つかりません。")
@@ -138,4 +145,4 @@ def cancel_job(job_id: int, db: Session = Depends(get_db)):
         job.status = JobStatus.CANCELLING
         job.message = "中止しています…"
     db.commit()
-    return job_out(db, job)
+    return job_out(db, job, lang=lang)

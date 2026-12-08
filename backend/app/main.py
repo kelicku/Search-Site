@@ -3,7 +3,9 @@ from contextlib import asynccontextmanager
 
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text, update
@@ -11,6 +13,7 @@ from sqlalchemy import select, text, update
 from app import connectors  # noqa: F401  (registers connectors)
 from app.api import jobs, settings as settings_api, sources, websites
 from app.config import get_settings
+from app.i18n import request_lang, tr
 from app.db import Base, SessionLocal, engine
 from app.models import ContactStatus, DiscoveredWebsite, DiscoveryJob, JobStatus, WebsiteStatus
 from app.seed import seed_sources
@@ -73,6 +76,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def translated_http_exception(request: Request, exc: StarletteHTTPException):
+    """Error messages are written in Japanese; send them in the requested display language."""
+    if isinstance(exc.detail, str):
+        exc.detail = tr(exc.detail, request_lang(request))
+    return await http_exception_handler(request, exc)
+
+
 app.include_router(sources.router)
 app.include_router(jobs.router)
 app.include_router(websites.router)

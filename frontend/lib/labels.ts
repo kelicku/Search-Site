@@ -10,7 +10,7 @@ export const JOB_STATUS: Record<string, { label: string; cls: string }> = {
   completed: { label: "完了", cls: "bg-emerald-100 text-emerald-700" },
   failed: { label: "失敗", cls: "bg-red-100 text-red-700" },
   cancelling: { label: "中止処理中", cls: "bg-amber-100 text-amber-700" },
-  cancelled: { label: "中止", cls: "bg-slate-200 text-slate-600" },
+  cancelled: { label: "中止済み", cls: "bg-slate-200 text-slate-600" },
 };
 
 export const WEBSITE_STATUS: Record<string, { label: string; cls: string }> = {
@@ -34,7 +34,7 @@ export const SOURCE_LAST_STATUS: Record<string, string> = {
   ok: "正常",
   partial: "一部エラー",
   unavailable: "利用不可",
-  cancelled: "中止",
+  cancelled: "中止済み",
 };
 
 export function fmtDate(iso: string | null | undefined, withTime = true): string {

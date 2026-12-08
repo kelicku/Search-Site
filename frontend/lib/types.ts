@@ -20,6 +20,7 @@ export interface Source {
   methods: string[];
   connector_label: string | null;
   platform: string | null;
+  description_display?: string | null;
 }
 
 export interface Website {

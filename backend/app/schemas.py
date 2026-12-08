@@ -67,6 +67,7 @@ class SourceOut(SourceBase):
     methods: list[str] = []
     connector_label: str | None = None
     platform: str | None = None
+    description_display: str | None = None  # description in the requested display language
 
 
 class WebsiteOut(BaseModel):

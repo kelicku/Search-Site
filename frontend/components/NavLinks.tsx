@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { consumeAdminTokenFromUrl } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 const LINKS = [
   { href: "/", label: "ダッシュボード" },
@@ -14,6 +15,7 @@ const LINKS = [
 
 export function NavLinks() {
   const pathname = usePathname();
+  const { t } = useI18n();
   useEffect(() => consumeAdminTokenFromUrl(), []);
   return (
     <nav className="flex gap-1">
@@ -27,7 +29,7 @@ export function NavLinks() {
               active ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            {l.label}
+            {t(l.label)}
           </Link>
         );
       })}

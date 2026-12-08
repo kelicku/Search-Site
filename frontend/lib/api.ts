@@ -1,4 +1,5 @@
 import type { AppSetting, Facets, Job, Meta, Source, WebsitePage } from "./types";
+import { storedLang, translateNow } from "./i18n";
 
 export class ApiError extends Error {
   status: number;
@@ -33,14 +34,15 @@ async function request<T>(path: string, init: RequestInit = {}, admin = false): 
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (admin) headers.set("X-Admin-Token", getAdminToken());
+  headers.set("X-UI-Lang", storedLang()); // server messages in the chosen language
   let res: Response;
   try {
     res = await fetch(path, { ...init, headers, cache: "no-store" });
   } catch {
-    throw new ApiError(0, "サーバーに接続できません。バックエンドが起動しているか確認してください。");
+    throw new ApiError(0, translateNow("サーバーに接続できません。バックエンドが起動しているか確認してください。"));
   }
   if (!res.ok) {
-    let msg = `エラーが発生しました（HTTP ${res.status}）`;
+    let msg = translateNow("エラーが発生しました（HTTP {status}）", { status: res.status });
     try {
       const body = await res.json();
       if (typeof body.detail === "string") msg = body.detail;
@@ -91,7 +93,7 @@ export const api = {
     request<WebsitePage>(`/api/websites?${filtersToQuery(f, { page, page_size: pageSize })}`),
   facets: () => request<Facets>("/api/websites/facets"),
   recheck: (id: number) => request(`/api/websites/${id}/recheck`, { method: "POST" }),
-  exportUrl: (f: WebsiteFilters) => `/api/websites/export.csv?${filtersToQuery(f)}`,
+  exportUrl: (f: WebsiteFilters) => `/api/websites/export.csv?${filtersToQuery(f, { lang: storedLang() })}`,
   // admin
   adminCheck: () => request<{ ok: boolean }>("/api/admin/check", { method: "POST" }, true),
   createSource: (body: Partial<Source>) => request<Source>("/api/sources", { method: "POST", body: JSON.stringify(body) }, true),

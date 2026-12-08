@@ -5,6 +5,7 @@ import { api, ApiError, getAdminToken, setAdminToken } from "@/lib/api";
 import type { AppSetting } from "@/lib/types";
 import { Badge } from "@/components/Badge";
 import { useToast } from "@/components/Toast";
+import { useI18n } from "@/lib/i18n";
 
 const ORIGIN_BADGE: Record<AppSetting["origin"], { label: string; cls: string }> = {
   ui: { label: "設定済み", cls: "bg-emerald-50 text-emerald-700" },
@@ -14,6 +15,7 @@ const ORIGIN_BADGE: Record<AppSetting["origin"], { label: string; cls: string }>
 
 export default function SettingsPage() {
   const toast = useToast();
+  const { t } = useI18n();
   const [token, setToken] = useState("");
   const [authed, setAuthed] = useState(false);
   const [items, setItems] = useState<AppSetting[]>([]);
@@ -31,9 +33,9 @@ export default function SettingsPage() {
   }, [toast]);
 
   useEffect(() => {
-    const t = getAdminToken();
-    if (t) {
-      setToken(t);
+    const saved = getAdminToken();
+    if (saved) {
+      setToken(saved);
       load();
     }
   }, [load]);
@@ -43,10 +45,10 @@ export default function SettingsPage() {
     try {
       setItems(await api.settings());
       setAuthed(true);
-      toast("管理者として認証しました。", "success");
+      toast(t("管理者として認証しました。"), "success");
     } catch (e) {
       setAuthed(false);
-      toast(e instanceof ApiError ? e.message : "認証に失敗しました。", "error");
+      toast(e instanceof ApiError ? e.message : t("認証に失敗しました。"), "error");
     }
   }
 
@@ -55,9 +57,9 @@ export default function SettingsPage() {
     try {
       setItems(await api.saveSettings(values));
       setEdits({});
-      toast(done, "success");
+      toast(t(done), "success");
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "保存に失敗しました。", "error");
+      toast(e instanceof ApiError ? e.message : t("保存に失敗しました。"), "error");
     } finally {
       setSaving(false);
     }
@@ -70,28 +72,28 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-lg font-bold">設定</h1>
+          <h1 className="text-lg font-bold">{t("設定")}</h1>
           <p className="text-sm text-slate-500">
-            楽天・Yahoo!・gBizINFO・検索APIのキーを登録すると、それぞれの検索元が使えるようになります。キーは画面に表示されません（末尾4文字のみ）。
+            {t("楽天・Yahoo!・gBizINFO・検索APIのキーを登録すると、それぞれの検索元が使えるようになります。キーは画面に表示されません（末尾4文字のみ）。")}
           </p>
         </div>
         {!authed && (
           <div className="flex items-end gap-2">
             <div>
               <label className="label" htmlFor="token">
-                管理者トークン
+                {t("管理者トークン")}
               </label>
               <input id="token" type="password" className="input w-64" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ADMIN_TOKEN" />
             </div>
             <button className="btn-secondary" onClick={login}>
-              認証
+              {t("認証")}
             </button>
           </div>
         )}
       </div>
 
       {!authed ? (
-        <div className="card p-6 text-sm text-slate-600">設定を表示するには、管理者トークンで認証してください。</div>
+        <div className="card p-6 text-sm text-slate-600">{t("設定を表示するには、管理者トークンで認証してください。")}</div>
       ) : (
         <>
           {groups.map((g) => (
@@ -107,7 +109,7 @@ export default function SettingsPage() {
                           {i.label}
                         </label>
                         <div className="mt-1">
-                          <Badge label={ORIGIN_BADGE[i.origin].label} cls={ORIGIN_BADGE[i.origin].cls} />
+                          <Badge label={t(ORIGIN_BADGE[i.origin].label)} cls={ORIGIN_BADGE[i.origin].cls} />
                         </div>
                       </div>
                       <div>
@@ -117,7 +119,7 @@ export default function SettingsPage() {
                           autoComplete="off"
                           className="input w-full"
                           value={edits[i.key] ?? ""}
-                          placeholder={i.is_set ? `現在の値: ${i.value}（変更する場合のみ入力）` : "未設定"}
+                          placeholder={i.is_set ? t("現在の値: {v}（変更する場合のみ入力）", { v: i.value ?? "" }) : t("未設定")}
                           onChange={(e) => setEdits({ ...edits, [i.key]: e.target.value })}
                         />
                         {(i.help || i.url) && (
@@ -125,7 +127,7 @@ export default function SettingsPage() {
                             {i.help}{" "}
                             {i.url && (
                               <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">
-                                取得ページ
+                                {t("取得ページ")}
                               </a>
                             )}
                           </p>
@@ -137,10 +139,10 @@ export default function SettingsPage() {
                             className="btn-secondary"
                             disabled={saving}
                             onClick={() => {
-                              if (window.confirm(`「${i.label}」を削除しますか？`)) save({ [i.key]: "" }, "削除しました。");
+                              if (window.confirm(t("「{label}」を削除しますか？", { label: i.label }))) save({ [i.key]: "" }, "削除しました。");
                             }}
                           >
-                            削除
+                            {t("削除")}
                           </button>
                         )}
                       </div>
@@ -151,7 +153,7 @@ export default function SettingsPage() {
           ))}
           <div className="flex justify-end">
             <button className="btn-primary" disabled={saving || Object.keys(changed).length === 0} onClick={() => save(changed, "設定を保存しました。")}>
-              {saving ? "保存中…" : "保存"}
+              {saving ? t("保存中…") : t("保存")}
             </button>
           </div>
         </>

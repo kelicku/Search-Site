@@ -85,7 +85,9 @@ def mask(value: str) -> str:
     return "●" * 8 + value[-4:] if len(value) > 8 else "●" * 8
 
 
-def describe(db: Session) -> list[dict]:
+def describe(db: Session, lang: str = "ja") -> list[dict]:
+    from app.i18n import tr
+
     defaults = _defaults()
     stored = {row.key: row.value for row in db.scalars(select(AppSetting))}
     out = []
@@ -98,10 +100,10 @@ def describe(db: Session) -> list[dict]:
             value, origin = "", "none"
         out.append({
             "key": s.key,
-            "label": s.label,
-            "group": s.group,
+            "label": tr(s.label, lang),
+            "group": tr(s.group, lang),
             "secret": s.secret,
-            "help": s.help,
+            "help": tr(s.help, lang),
             "url": s.url,
             "is_set": bool(value),
             "value": mask(value) if s.secret else value,
