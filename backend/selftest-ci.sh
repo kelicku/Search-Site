@@ -6,7 +6,7 @@ out="$("$BIN" --self-test "$@" 2>&1)"; code=$?
 echo "$out"
 esc() { sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}'; }
 results="$(echo "$out" | grep -E '^\[(PASS|FAIL)\]|SELF-TEST')"
-title="Self-test (Linux)"; [ "$#" -gt 0 ] && title="Self-test (Linux, with job)"
+title="Self-test (Linux)"; [ "$#" -gt 0 ] && title="Self-test (Linux with job)"
 if [ -n "$results" ]; then
   kind=notice; [ "$code" -ne 0 ] && kind=error
   echo "::$kind title=$title::$(echo "$results" | esc)"
