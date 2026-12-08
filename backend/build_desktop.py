@@ -29,6 +29,8 @@ PyInstaller.__main__.run([
     "--add-data", f"{FRONTEND}{os.pathsep}frontend",
     "--collect-submodules", "app",
     "--collect-submodules", "uvicorn",
+    # Time-zone database: Windows has none built in (Asia/Tokyo is used for dates).
+    "--collect-data", "tzdata",
     # Playwright's driver (Node.js) is needed; browsers are not bundled (Edge is used).
     "--collect-all", "playwright",
     "--exclude-module", "tkinter",
