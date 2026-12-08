@@ -1,0 +1,5 @@
+# Keep launcher line endings correct regardless of the cloning OS.
+*.sh       text eol=lf
+*.command  text eol=lf
+*.bat      text eol=crlf
+*.ps1      text eol=crlf

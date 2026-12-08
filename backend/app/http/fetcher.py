@@ -330,6 +330,23 @@ class PoliteFetcher:
         return body.decode("utf-8", errors="replace")
 
     # ------------------------------------------------------------------ JS rendering
+    def _launch_browser(self, pw):
+        """Use the configured browser channel first (desktop: Microsoft Edge, preinstalled on
+        Windows), then Chrome, then Playwright's own Chromium if it is installed."""
+        channels = [c for c in (self.settings.browser_channel, "msedge", "chrome") if c] if self.settings.browser_channel else []
+        errors = []
+        for channel in dict.fromkeys(channels):
+            try:
+                return pw.chromium.launch(headless=True, channel=channel)
+            except Exception as exc:
+                errors.append(f"{channel}: {exc.__class__.__name__}")
+        try:
+            return pw.chromium.launch(headless=True)
+        except Exception:
+            if errors:
+                raise RuntimeError("no browser available (" + ", ".join(errors) + ")") from None
+            raise
+
     def render(self, url: str, wait_ms: int = 2500) -> FetchResult:
         """Render a page with Playwright (only when enabled). Robots and throttling still apply."""
         result = FetchResult(url=url)
@@ -345,7 +362,7 @@ class PoliteFetcher:
             from playwright.sync_api import sync_playwright
 
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(headless=True)
+                browser = self._launch_browser(pw)
                 try:
                     page = browser.new_page(user_agent=self.user_agent, locale="ja-JP")
                     # "networkidle" never fires on pages with continuous analytics traffic.
@@ -363,5 +380,7 @@ class PoliteFetcher:
                 finally:
                     browser.close()
         except Exception as exc:
-            result.error = f"render_error: {exc.__class__.__name__}"
+            first = (str(exc).strip().splitlines() or [""])[0][:200]
+            result.error = f"render_error: {exc.__class__.__name__}" + (f": {first}" if first else "")
+            log.warning("render failed for %s: %s", url, result.error)
         return result

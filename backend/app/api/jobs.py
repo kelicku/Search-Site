@@ -31,11 +31,10 @@ def job_out(db: Session, job: DiscoveryJob, with_events: bool = True) -> JobOut:
 
 
 def _enqueue(db: Session, job: DiscoveryJob) -> None:
-    from app.worker import run_discovery
+    from app.tasks import submit_discovery
 
     try:
-        res = run_discovery.delay(job.id)
-        job.celery_task_id = res.id
+        job.celery_task_id = submit_discovery(job.id)
         db.commit()
     except Exception as exc:
         job.status = JobStatus.FAILED

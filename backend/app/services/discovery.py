@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from bs4 import BeautifulSoup
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -299,8 +300,9 @@ def _save(
         error_message=None if reachable else (res.error or "unreachable"),
         metadata_json={k: val for k, val in cand.metadata.items() if val is not None},
     )
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
     stmt = (
-        pg_insert(DiscoveredWebsite)
+        insert(DiscoveredWebsite)
         .values(**values)
         .on_conflict_do_nothing(index_elements=["url_key"])
         .returning(DiscoveredWebsite.id)

@@ -1,16 +1,20 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { consumeAdminTokenFromUrl } from "@/lib/api";
 
 const LINKS = [
   { href: "/", label: "ダッシュボード" },
   { href: "/jobs", label: "検索履歴" },
   { href: "/sources", label: "ソース管理" },
+  { href: "/settings", label: "設定" },
 ];
 
 export function NavLinks() {
   const pathname = usePathname();
+  useEffect(() => consumeAdminTokenFromUrl(), []);
   return (
     <nav className="flex gap-1">
       {LINKS.map((l) => {

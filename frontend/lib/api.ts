@@ -1,4 +1,4 @@
-import type { Facets, Job, Meta, Source, WebsitePage } from "./types";
+import type { AppSetting, Facets, Job, Meta, Source, WebsitePage } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -13,6 +13,15 @@ const ADMIN_TOKEN_KEY = "jpdisc.adminToken";
 export function getAdminToken(): string {
   if (typeof window === "undefined") return "";
   return window.localStorage.getItem(ADMIN_TOKEN_KEY) || "";
+}
+
+/** The desktop app opens the browser with #admin_token=… so administrators need not type it. */
+export function consumeAdminTokenFromUrl() {
+  if (typeof window === "undefined") return;
+  const m = window.location.hash.match(/admin_token=([^&]+)/);
+  if (!m) return;
+  setAdminToken(decodeURIComponent(m[1]));
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
 }
 
 export function setAdminToken(token: string) {
@@ -89,4 +98,7 @@ export const api = {
   updateSource: (id: number, body: Partial<Source> & { reset_state?: boolean }) =>
     request<Source>(`/api/sources/${id}`, { method: "PUT", body: JSON.stringify(body) }, true),
   deleteSource: (id: number) => request<void>(`/api/sources/${id}`, { method: "DELETE" }, true),
+  settings: () => request<AppSetting[]>("/api/settings", {}, true),
+  saveSettings: (values: Record<string, string | null>) =>
+    request<AppSetting[]>("/api/settings", { method: "PUT", body: JSON.stringify({ values }) }, true),
 };

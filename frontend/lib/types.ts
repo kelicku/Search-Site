@@ -93,6 +93,7 @@ export interface Meta {
   connectors: ConnectorInfo[];
   methods: Record<string, string>;
   platforms: string[];
+  desktop?: boolean;
 }
 
 export interface Facets {
@@ -101,4 +102,16 @@ export interface Facets {
   totals: { websites: number; with_email: number; with_contact_page: number };
   status_labels: Record<string, string>;
   contact_labels: Record<string, string>;
+}
+
+export interface AppSetting {
+  key: string;
+  label: string;
+  group: string;
+  secret: boolean;
+  help: string;
+  url: string;
+  is_set: boolean;
+  value: string;
+  origin: "ui" | "env" | "none";
 }

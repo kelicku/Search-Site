@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # Run Celery tasks inline (tests / development without a worker)
     celery_eager: bool = False
 
+    # Desktop (single-file Windows build): SQLite + in-process threads instead of
+    # PostgreSQL + Celery/Redis, the static frontend served by FastAPI, and the system browser.
+    desktop_mode: bool = False
+    frontend_dir: str = ""  # directory with the exported Next.js site (desktop build)
+    browser_channel: str = ""  # Playwright channel, e.g. "msedge" (preinstalled on Windows) or "chrome"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

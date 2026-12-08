@@ -40,8 +40,10 @@ def _reset_db_pool(**_):
 
 @celery_app.task(name="app.worker.run_discovery", bind=True, max_retries=0)
 def run_discovery(self, job_id: int) -> None:
+    from app.services.app_settings import apply_overrides
     from app.services.discovery import run_discovery_job
 
+    apply_overrides()  # API keys edited in the UI
     run_discovery_job(job_id, enqueue_contacts=lambda wid: extract_contacts.delay(wid))
 
 

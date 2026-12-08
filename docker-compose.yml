@@ -1,8 +1,10 @@
+name: jpdisc
+
 x-backend-env: &backend-env
   DATABASE_URL: postgresql+psycopg://jpdisc:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/jpdisc
   REDIS_URL: redis://redis:6379/0
   ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
-  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${FRONTEND_PORT:-3000}}
   CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-JPStoreDiscoveryBot/1.0}
   PER_HOST_DELAY: ${PER_HOST_DELAY:-2.0}
   REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-15}
@@ -49,7 +51,7 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
     ports:
-      - "8000:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
@@ -74,7 +76,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"
     restart: unless-stopped
 
 volumes:

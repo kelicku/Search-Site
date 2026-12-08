@@ -58,6 +58,7 @@ def meta():
         "connection_types": CONNECTION_TYPE_LABELS,
         "connectors": [c.describe() for c in REGISTRY.values()],
         "methods": {k: v[0] for k, v in METHODS.items()},
+        "desktop": get_settings().desktop_mode,
         "platforms": ALL_PLATFORM_NAMES,
     }
 

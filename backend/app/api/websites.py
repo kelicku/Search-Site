@@ -55,7 +55,7 @@ class Filters:
         if self.q:
             term = self.q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             like = f"%{term}%"
-            stmt = stmt.where(or_(W.store_name.ilike(like), W.website_url.ilike(like)))
+            stmt = stmt.where(or_(W.store_name.ilike(like, escape="\\"), W.website_url.ilike(like, escape="\\")))
         if self.platform == "__none__":
             stmt = stmt.where(W.detected_platform.is_(None))
         elif self.platform:
@@ -180,11 +180,11 @@ def recheck_contacts(website_id: int, db: Session = Depends(get_db)):
     w = db.get(DiscoveredWebsite, website_id)
     if not w:
         raise HTTPException(404, "ウェブサイトが見つかりません。")
-    from app.worker import extract_contacts
+    from app.tasks import submit_contacts
 
     w.contact_status = ContactStatus.PENDING
     db.commit()
-    extract_contacts.delay(w.id)
+    submit_contacts(w.id)
     db.refresh(w)
     return to_out(w)
 

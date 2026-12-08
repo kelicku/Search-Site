@@ -10,17 +10,32 @@ contact information, and presents everything in a searchable Japanese-language d
 - **Background jobs:** Celery + Redis
 - **Collection:** Requests + BeautifulSoup (lxml), Playwright for JavaScript-rendered pages
 
-## Quick start (Docker)
+## Quick start
+
+**Non-technical users:** see [START_HERE.md](START_HERE.md). Install Docker Desktop, then double-click
+`Start-Windows.bat`, `Start-Mac.command` or `Start-Linux.sh`. Use the matching `Stop-*` file to shut down.
+
+The launchers (`scripts/launcher.sh`, `scripts/launcher.ps1`):
+- start Docker Desktop if it isn't running;
+- create `.env` from `.env.example` with random `POSTGRES_PASSWORD` and `ADMIN_TOKEN`;
+- choose free ports (`FRONTEND_PORT`, `BACKEND_PORT`, saved in `.env`);
+- build and start the stack, wait for the health check, and open the browser;
+- on failure, write `error-log.txt`.
+
+Manual equivalent:
 
 ```bash
 cp .env.example .env          # set POSTGRES_PASSWORD and ADMIN_TOKEN (long random values)
 docker compose up -d --build
 ```
 
+Ports are bound to `127.0.0.1` by default. Set `BIND_ADDRESS=0.0.0.0` in `.env` to allow access from
+other machines, and only do so behind HTTPS and a firewall.
+
 | URL | Purpose |
 |---|---|
-| http://localhost:3000 | Dashboard (ダッシュボード / 検索履歴 / ソース管理) |
-| http://localhost:8000/docs | API documentation (OpenAPI) |
+| http://localhost:3000 (`FRONTEND_PORT`) | Dashboard (ダッシュボード / 検索履歴 / ソース管理) |
+| http://localhost:8000/docs (`BACKEND_PORT`) | API documentation (OpenAPI) |
 
 The schema is created and the source catalog is seeded automatically on first start.
 Sources that need credentials show exactly which key is missing. Add the keys to `.env` and run
@@ -45,6 +60,51 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd frontend && npm install
 BACKEND_URL=http://localhost:8000 npm run dev
 ```
+
+## Single-file Windows app (JPStoreDiscovery.exe)
+
+The same application ships as one `.exe` for Windows users who should not install Docker. There is
+nothing to install: double-click it, a console window shows the address, and the browser opens.
+Closing the window stops the app.
+
+| | Server / Docker | Desktop `.exe` |
+|---|---|---|
+| Database | PostgreSQL | SQLite file in `%LOCALAPPDATA%\JPStoreDiscovery\jpdisc.db` |
+| Background jobs | Celery + Redis | Thread pools in the app process (`app/tasks.py`) |
+| Frontend | Next.js server, proxies `/api` | Static export (`DESKTOP_BUILD=1`) served by FastAPI |
+| JS rendering | Bundled Chromium | Microsoft Edge preinstalled on Windows (Playwright `channel="msedge"`) |
+| Users | Many, shared data | One PC, local data |
+
+Everything else is the same code: connectors, robots.txt handling, rate limits, platform detection,
+contact extraction, CSV export and admin screens.
+
+Desktop-specific behaviour:
+- **Admin token:** generated on first run and handed to the browser in the URL fragment, so the admin
+  screens open without typing it.
+- **Interrupted work:** jobs still running when the app was closed are marked as interrupted, and
+  pending contact extraction is queued again on the next start.
+- **API keys:** entered on the 設定 page, which both editions have. They are stored in the
+  `app_settings` table and override environment values.
+
+**Building:** the `.github/workflows/windows-exe.yml` workflow runs on GitHub's Windows machines on
+every push.
+- It builds the static frontend, runs the unit tests, and packages the app with PyInstaller
+  (`backend/build_desktop.py`).
+- It then **runs the finished `.exe` with `--self-test`**: API, all pages, settings, CSV export,
+  and rendering with Edge. A second, warning-only step runs a real MakeShop discovery job.
+- Download the `.exe` from the run's **Artifacts**. Pushing a tag such as `v1.0.0` also attaches it to
+  a GitHub Release.
+
+**Local test build** (any OS; on Linux it produces a Linux binary):
+
+```bash
+cd frontend && DESKTOP_BUILD=1 npm run build
+cd ../backend && pip install -r requirements-desktop.txt && python build_desktop.py
+dist/JPStoreDiscovery --self-test --with-job
+```
+
+The `.exe` is not code-signed, so Windows SmartScreen warns on first start. A code-signing
+certificate removes the warning for client delivery.
 
 ## Concepts
 
