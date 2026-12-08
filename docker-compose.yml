@@ -1,0 +1,81 @@
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://jpdisc:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/jpdisc
+  REDIS_URL: redis://redis:6379/0
+  ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-JPStoreDiscoveryBot/1.0}
+  PER_HOST_DELAY: ${PER_HOST_DELAY:-2.0}
+  REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-15}
+  CONTACT_MAX_PAGES: ${CONTACT_MAX_PAGES:-6}
+  ENABLE_PLAYWRIGHT: ${ENABLE_PLAYWRIGHT:-true}
+  RAKUTEN_APPLICATION_ID: ${RAKUTEN_APPLICATION_ID:-}
+  RAKUTEN_ACCESS_KEY: ${RAKUTEN_ACCESS_KEY:-}
+  RAKUTEN_REFERER: ${RAKUTEN_REFERER:-}
+  YAHOO_APP_ID: ${YAHOO_APP_ID:-}
+  GBIZINFO_API_TOKEN: ${GBIZINFO_API_TOKEN:-}
+  BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+  GOOGLE_CSE_API_KEY: ${GOOGLE_CSE_API_KEY:-}
+  GOOGLE_CSE_CX: ${GOOGLE_CSE_CX:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: jpdisc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: jpdisc
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jpdisc -d jpdisc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment: *backend-env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: celery -A app.worker worker -Q discovery,contacts -c ${WORKER_CONCURRENCY:-4} --loglevel=INFO
+    environment: *backend-env
+    shm_size: "1gb"  # Chromium (Playwright) needs more than Docker's 64 MB default
+    depends_on:
+      backend: { condition: service_healthy }
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

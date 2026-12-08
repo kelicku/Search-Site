@@ -1,0 +1,18 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+SQLAlchemy==2.0.36
+psycopg[binary]==3.2.3
+celery==5.4.0
+kombu==5.7.0
+redis==6.2.0
+requests==2.32.3
+beautifulsoup4==4.12.3
+lxml==5.3.0
+python-multipart==0.0.20
+idna==3.10
+# Optional: JavaScript rendering. Install browsers with `playwright install --with-deps chromium`.
+playwright==1.49.1
+# Tests
+pytest==8.3.4
